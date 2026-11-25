@@ -22,10 +22,10 @@ using YAXArrays
 
 
 @kwdef struct ConfigWeights
-    performance::Dict{String,Number} = Dict()
-    independence::Dict{String,Number} = Dict()
-    sigma_performance::Number = 0.5
-    sigma_independence::Number = 0.5
+    performance::Dict{String,Float64} = Dict()
+    independence::Dict{String,Float64} = Dict()
+    sigma_performance::Float64 = 0.5
+    sigma_independence::Float64 = 0.5
 end
 
 @kwdef struct MMEWeights
@@ -82,8 +82,8 @@ end
 
 function Base.show(io::IO, x::ClimWIP)
     println(io, "::$(typeof(x)):")
-    println("weights: $(Array(x.w.weight))")
-    println("#models: $(length(x.w.model))")
+    println(io, "weights: $(Array(x.w.weight))")
+    println(io, "#models: $(length(x.w.model))")
 end
 
 include("weights-utils.jl")
