@@ -2047,21 +2047,38 @@ function indicesTimeseries(
 end
 
 
+
+"""
+    alignWeightsAndData(data::YAXArray, weights)
+
+Align `weights` or `data`, if their levels do not match; weights are possibly renormalized
+if there is no data for which there are weights and if there is data for which there are no
+weights, the respective data is ignored and a warning is raised.
+
+Either weights are summed up across members or data is averaged across members. If weights
+are summed up to have weights and data on level of models, be aware that the weights might
+have been computed for different simulations than the data.
+
+# Arguments
+- `data::YAXArray`: Must have dimension :model or :member
+- `weights::YAXArray`: Must have dimension :model or :member
+"""
 function alignWeightsAndData(data::YAXArray, weights::YAXArray)
     level_data = Data.modelDim(data)
     level_weights = Data.modelDim(weights)
     if level_data != level_weights
-        if level_data == :member
+        if level_data == :member # here weights are defined on level of models
             data = summarizeMembers(data)
-        else
+            level_data = :model
+        else # here data is on level of models, but weights are on level of members
             weights = summarizeMembers(weights; fn = sum)
         end
     end
-    models_data = collect(dims(data, level_data))
-    models_weights = collect(dims(weights, level_data))
+    models_data = Array(dims(data, level_data))
+    models_weights = Array(dims(weights, level_data))
     data_no_weights = [model for model in models_data if !(model in models_weights)]
     if !isempty(data_no_weights)
-        msg = "No weights were computed for follwoing models, thus not considered in the weighted average:"
+        msg = "No weights were computed for following models, thus not considered in the weighted average."
         @warn msg data_no_weights
         # Only include data for which there are weights
         indices = findall(x -> !(x in data_no_weights), models_data)

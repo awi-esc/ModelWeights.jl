@@ -5,6 +5,21 @@ using DimensionalData: Dim, At
 using Test
 using YAXArrays: YAXArray
 
+const data = YAXArray(
+    (Dim{:model}(["ESM1", "ESM2"]),),
+    [12, 10],
+)
+
+const weights = YAXArray(
+    (Dim{:model}(["ESM1", "ESM2"]),),
+    [7.5, 2.5],
+)
+
+const weights1 = YAXArray(
+    (Dim{:model}(["ESM1", "ESM2"]),),
+    [0.75, 0.25],
+)
+
 weights_members = YAXArray(
     (
         Dim{:weight}(["wP1", "wP2"]),
@@ -17,6 +32,37 @@ weights_models = YAXArray(
     [0.2 0.8; 0.6 0.4],
 )
 
+
+@testset "Test alignWeightsAndData" begin
+    weights_models = YAXArray(
+        (Dim{:model}(["ESM1", "ESM2", "ESM3"]),),
+        [1/5, 3/5, 1/5],
+    )
+    weights_members = YAXArray(
+        (Dim{:member}(["ESM1#r1", "ESM2#r1", "ESM2#r2", "ESM3#r1"]),),
+        [1/5, 2/5, 1/5, 1/5],
+    )
+    df_members = YAXArray(
+        (Dim{:member}(["ESM1#r1", "ESM1#r2", "ESM2#r1"]),),
+        [10, 20, 30],
+    )
+    df_models = YAXArray(
+        (Dim{:model}(["ESM1", "ESM2", "ESM3"]))
+    )
+    # level data: :member, level weights: :model; more weights than models in data
+    w, d = mwd.alignWeightsAndData(df_members, weights_models)
+    @test all(isapprox.(Array(w), [0.25, 0.75]))
+    # level data: :model, level weights: :member; # This case should be avoided, because it is not clear that the
+    # weights for one model were computed based on the same members as the models in data were.
+    w, d = mwd.alignWeightsAndData(df_models, weights_members)
+    @test all(isapprox.(Array(w), [1/5, 3/5, 1/5]))
+    # weights and data on level of models
+    w, d = mwd.alignWeightsAndData(df_models, weights_models)
+    @test Array(w) == Array(weights_models)
+    # weights and data on level of members; members are not identical
+    w, d = mwd.alignWeightsAndData(df_members, weights_members)
+    @test all(isapprox.(Array(w), [1/3, 2/3]))
+end
 
 @testset "Test distancesData" begin end
 
@@ -68,7 +114,11 @@ end
 
 @testset "Test summarizeMembers matrices" begin end
 
-@testset "Test weightedAvg" begin end
+@testset "Test weightedAvg" begin
+    @test mww.weightedSum(data, weights) == 115
+    @test mww.weightedAvg(data; weights) == 11.5
+
+end
 
 @testset "Test equalWeights" begin
     members = [
