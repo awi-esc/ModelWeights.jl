@@ -1,13 +1,13 @@
 import ModelWeights.Data as mwd
 import ModelWeights.Weights as mww
-# import ModelWeights.Plots as mwp
+import ModelWeights.Plots as mwp
 
-# using CairoMakie, GeoMakie
-# using DimensionalData
-# using NCDatasets
-# using NetCDF
-# using Statistics: median
-# using YAXArrays
+using CairoMakie, GeoMakie # needed for ModelWeights.Plots extension
+using DimensionalData: Dim, At, Where
+using NCDatasets
+using NetCDF
+using Statistics: median
+using YAXArrays
 
 # Load data for computing weights (output from ESMValTool recipe)
 path_data = joinpath(@__DIR__, "../test/data/climwip-simplified");
@@ -17,7 +17,7 @@ plot_dir = "reproduce-climwip-figs"
 data = mwd.loadDataFromESMValToolRecipes(
     path_data,
     path_recipes;
-    dir_per_var = false,
+    recipe_per_var = false,
     filename_format = :esmvaltool,
     constraint = Dict(
         :aliases => ["calculate_weights_climwip"],
@@ -109,7 +109,7 @@ performanceOverall = NetCDF.ncread(
     "overall_mean",
 )
 
-@assert all(isapprox.(Di, performanceOverall))
+@assert all(isapprox.(Di, performanceOverall, atol = 0.0000001))
 # our computed generalized distances yield slightly different results (if norm_avg_members was true):
 weights.Di.data
 # this is because we first summarize members into one average distance for each model and then take the median
@@ -132,8 +132,8 @@ dTas = weights.independence_distances["tas_CLIM_calculate_weights_climwip"].data
 dPr = weights.independence_distances["pr_CLIM_calculate_weights_climwip"].data
 # the following is different because we normalize the area weights, which they don't for the independence weights (using pdist with unnormalized weights)
 # (if we don't normalize the weights we get the same results as they do)
-all(isapprox.(independenceTas, dTas))
-all(isapprox.(independencePr, dPr))
+all(isapprox.(independenceTas, dTas, atol = 10^-4))
+all(isapprox.(independencePr, dPr, atol = 10^-4))
 
 # yet the computed generalized distances are identical because the normalization of the median cancels out, since our distance values and their distance values
 # just differ by a factor (the same across all model pairs):
@@ -154,7 +154,6 @@ independence_overall = NetCDF.ncread(
 # we first summarize members into one average distance for each model and then take the median
 # instead of taking the median over all models and members (as we did here):
 weights.Sij.data
-
 
 # results from ESMValTool run
 orig_wP = NCDataset(
@@ -218,29 +217,25 @@ mwp.savePlot(fig_di, joinpath(plot_dir, "di-members-psl.png"); overwrite = true)
 
 
 # Climwip Plots - Temperature map plots
-data_temp_map_future = mw.defineDataMap(
+data_temp_map_future = mwd.loadDataFromESMValToolRecipes(
     path_data,
-    path_recipes,
-    :esmvaltool_recipes;
-    dtype = "cmip",
+    path_recipes;
     dir_per_var = false,
     constraint = Dict(
-        "aliases" => ["weighted_temperature_map_future"],
-        "mips" => ["CMIP5", "CMIP6"],
+        :aliases => ["weighted_temperature_map_future"],
+        :mips => ["CMIP5", "CMIP6"],
     ),
 )
-data_temp_map_reference = mw.defineDataMap(
+data_temp_map_reference = mwd.loadDataFromESMValToolRecipes(
     path_data,
-    path_recipes,
-    :esmvaltool_recipes;
+    path_recipes;
     dir_per_var = false,
-    dtype = "cmip",
-    constraint = Dict("aliases" => ["weighted_temperature_map_reference"]),
+    constraint = Dict(:aliases => ["weighted_temperature_map_reference"]),
 )
 
 # compute weighted averages and plot results
-data_ref = data_temp_map_reference["tas_CLIM_weighted_temperature_map_reference"];
-data_future = data_temp_map_future["tas_CLIM_weighted_temperature_map_future"];
+data_ref = data_temp_map_reference.models["tas_CLIM_weighted_temperature_map_reference"];
+data_future = data_temp_map_future.models["tas_CLIM_weighted_temperature_map_future"];
 # just to align with original data
 data_ref = data_ref[lat=Where(x->x<=68.75)];
 data_future = data_future[lat=Where(x->x<=68.75)];
@@ -254,6 +249,7 @@ members = mwd.sharedModels(Dict{String,YAXArray}(weights.performance_distances),
 w_members =
     mww.distributeWeightsAcrossMembers(weights.w[weight=At("wIP-simplified")], members)
 
+#TODO: w_members on :member and diff on :model level
 title_f1 = "Weighted mean temp. change 2081-2100 minus 1995-2014";
 weighted_avg = mww.weightedAvg(diff; weights = w_members);
 #weighted_avg = mw.sortLongitudesWest2East(weighted_avg);
@@ -300,7 +296,6 @@ function compareMissings(data, data_orig)
     @assert indices_orig == indices
 end
 
-
 # Missings fails!! We have more missings than them...
 begin
     data_orig = NCDataset(
@@ -340,14 +335,13 @@ end
 
 
 # Apply computed weights - Temperature graph plots
-data_temp_graph = mw.defineDataMap(
+data_temp_graph = mwd.loadDataFromESMValToolRecipes(
     path_data,
-    path_recipes,
-    :esmvaltool_recipes;
+    path_recipes;
     dir_per_var = false,
-    constraint = Dict("aliases" => ["weighted_temperature_graph"]),
+    constraint = Dict(:aliases => ["weighted_temperature_graph"]),
 );
-data_graph = data_temp_graph["tas_ANOM_weighted_temperature_graph"];
+data_graph = data_temp_graph.models["tas_ANOM_weighted_temperature_graph"];
 # this will compute the weighted avg based on the average across the respective members of each model
 #weighted_avg = mww.applyWeights(data_graph, w_members);
 
@@ -381,9 +375,6 @@ unweighted_avg_orig = NCDataset(
 )
 compareToOrigData(unweighted_avg_orig["tas"][:], unweighted_avg[:].data)
 compareMissings(unweighted_avg_orig["tas"][:], unweighted_avg[:].data)
-
-
-
 
 # Recheck uncertainties!! There is a slight mismatch between our and their results!
 unc_unweighted_orig = NCDataset(

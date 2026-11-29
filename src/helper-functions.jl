@@ -1,5 +1,8 @@
 # general helper functions
 
+_zeroDimToScalar(x::AbstractArray{<:Any,0}) = x[1]
+_zeroDimToScalar(x) = x
+
 """
     average(data::YAXArray, dimension::Symbol)
 

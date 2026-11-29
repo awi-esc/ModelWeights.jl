@@ -5,10 +5,21 @@ using DimensionalData: Dim, At
 using Test
 using YAXArrays: YAXArray
 
+# basic data with matching dimensions
 const data = YAXArray(
     (Dim{:model}(["ESM1", "ESM2"]),),
     [12, 10],
 )
+
+const data2d = YAXArray(
+    (
+        Dim{:time}([1850, 1950]),
+        Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1", "ESM2#r1i1p1f2"]),
+    ),
+    [10 20 40; 5 10 20],
+)
+
+const mat2d = [10 20 40; 5 10 20]
 
 const weights = YAXArray(
     (Dim{:model}(["ESM1", "ESM2"]),),
@@ -20,13 +31,22 @@ const weights1 = YAXArray(
     [0.75, 0.25],
 )
 
-weights_members = YAXArray(
+weights_members2d = YAXArray(
     (
         Dim{:weight}(["wP1", "wP2"]),
         Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1", "ESM2#r1i1p1f2"]),
     ),
     [0.2 0.7 0.1; 0.6 0.3 0.1],
 )
+weights_members1d = YAXArray(
+    (
+        (Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1", "ESM2#r1i1p1f2"])),
+    ),
+    [0.1, 0.5, 0.4],
+)
+
+w_members1d = [0.1, 0.5, 0.4]
+
 weights_models = YAXArray(
     (Dim{:weight}(["wP1", "wP2"]), Dim{:model}(["ESM1", "ESM2"])),
     [0.2 0.8; 0.6 0.4],
@@ -114,10 +134,27 @@ end
 
 @testset "Test summarizeMembers matrices" begin end
 
-@testset "Test weightedAvg" begin
-    @test mww.weightedSum(data, weights) == 115
-    @test mww.weightedAvg(data; weights) == 11.5
+@testset "Test weightedSum and weightedAvg" begin
+    # with YAXArrays with single dimension
+    ws = mww.weightedSum(data, weights)
+    @test ws == 7.5 * 12 + 2.5 * 10
+    @test isa(ws, Number)
+    wa = mww.weightedAvg(data; weights)
+    @test wa == 0.75 * 12 + 0.25 * 10
+    @test isa(wa, Number)
 
+    # with YAXArrays with multiple dimensions
+    ws = mww.weightedSum(data2, weights_members1d .* 10)
+    @test all(isapprox.(ws.data, [270, 135])) #[10 100 160; 5 50 80]
+    wa = mww.weightedAvg(data2, weights_members1d)
+    @test all(isapprox.(wa.data, [27, 13.5])) #[1+10+16; 0.5+5+8]
+
+
+    # with simple arrays
+    ws = mww.weightedSum(mat2d, w_members1d .* 10)
+    @test all(isapprox.(ws, [270, 135])) #[10 100 160; 5 50 80]
+    wa = mww.weightedAvg(mat2d, w_members1d)
+    @test all(isapprox.(wa, [27, 13.5])) #[1+10+16; 0.5+5+8]
 end
 
 @testset "Test equalWeights" begin

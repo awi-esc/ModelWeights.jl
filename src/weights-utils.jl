@@ -1,4 +1,57 @@
 """
+    weightedSum(data::YAXArray, weights::YAXArray)
+
+Compute the weighted sum for each (lon,lat) grid point in `data`, weighted by `weights`.
+
+# Arguments:
+
+  - `data::YAXArray`: must have dimension 'model' or 'member'
+  - `weights::YAXArray`: weights for models or individual members
+"""
+function weightedSum(
+    data::YAXArray,
+    weights::YAXArray,
+)
+    model_dim = Data.modelDim(data)
+    # there can be more weights than data, even though levels are aligned
+    if !hasdim(weights, model_dim) || lookup(weights, model_dim) != lookup(data, model_dim)
+        weights, data = Data.alignWeightsAndData(data, weights)
+    end
+    dim = dimnum(data, model_dim)
+    weighted_sum = weightedSum(Array(data), weights.data; dim)
+    remaining_dims = otherdims(data, model_dim)
+    return isempty(remaining_dims) ? Data._zeroDimToScalar(weighted_sum) : YAXArray(remaining_dims, weighted_sum)
+end
+
+
+
+"""
+    weightedSum(data::AbstractArray, weights::AbstractVector; dims::Int = ndims(data))
+
+Compute the weighted sum of `data` along dimension `dims`, where `length(weights) == size(data, dims)`.
+
+The summed dimension is dropped.
+
+# Keywords
+
+- `dims::Int=ndims(data)`: dimension along which weighted sum is computed, default: last dim
+"""
+function weightedSum(
+    data::AbstractArray,
+    weights::AbstractArray;
+    dim::Int = ndims(data)
+)
+    if size(data, dim) != length(weights)
+        throw(DimensionMismatch("size(data, $dim) = $(size(data, dim)) but length(weights) = $(length(weights))"))
+    end
+    # broadcasting is done by matching positions, e.g. data=3x4 and weights=4 would fail
+    # we need weights=1x4 to make it work
+    shape_w = ntuple(i -> i == dim ? length(weights) : 1, ndims(data))
+    w = reshape(weights, shape_w)
+    return dropdims(sum(data .* w; dims = dim); dims = dim)
+end
+
+"""
     weightedAvg(
         data::YAXArray;
         weights::Union{YAXArray, Nothing} = nothing,
@@ -18,7 +71,7 @@ If no weight vector is provided, unweighted average is computed.
     equal weight. Then, if `use_members_equal_weights` is true, the number of members
     per model is taken into account, e.g. ["m1#run1", "m1#run2", "m1#run3", "m2#run1"] yields
     [1/4, 1/4, 1/4, 1/4] if `use_members_equal_weights = false` and if
-    `use_members_equal_weights = true`, [1/2 * 1/3, 1/2 * 1/3, 1/2 * 3, 1/2] = [1/6, 1/6, 1/6, 1/2].
+    `use_members_equal_weights = true`, [1/2 * 1/3, 1/2 * 1/3, 1/2 * 1/3, 1/2] = [1/6, 1/6, 1/6, 1/2].
 """
 function weightedAvg(
     data::YAXArray;
@@ -29,20 +82,11 @@ function weightedAvg(
     equal_weighting = isnothing(weights)
     if equal_weighting
         weights = equalWeights(data; use_members = use_members_equal_weights)
-    elseif !hasdim(weights, model_dim)
-        msg = "weight vector must have same dimension as data (found: data: $model_dim, weights::$(dims(weights)))!"
-        throw(ArgumentError(msg))
+    else
+        # make sure that weights sum up to one
+        weights = weights ./ Data.add(weights, model_dim)
     end
-
-    models_align =
-        sort(collect(dims(data, model_dim))) == sort(collect(dims(weights, model_dim)))
-    if !equal_weighting && !models_align
-        weights, data = Data.alignWeightsAndData(data, weights)
-    end
-    weighted_data = @d data .* weights
-    #weighted_avg = mapslices(x -> sum(skipmissing(x)), weighted_data; dims=(model_dim,))
-    weighted_avg = mapslices(x -> sum(x), weighted_data; dims = (model_dim,))
-    return weighted_avg
+    return weightedSum(data, weights)
 end
 
 """
@@ -99,9 +143,16 @@ end
 """
     equalWeights(data::YAXArray; use_members::Bool=true)
 
-Create a weight vector, with equal weight for each MODEL. Distribute weight across
-model members if dimension=:member and use_members is true. If use_member is false,
-each model member is considered as standalone model and all receive the same weight.
+Create a weight vector, with equal weight for each model. Distribute weight across
+model members if `data` has dimension :member (instead of :model) and `use_members` is true.
+If `use_member` is false, each model member is considered a standalone model and all receive
+the same weight.
+
+# Keywords
+
+- `use_members::Bool = true`: if true, each model receives equal weight and among the
+members of each model, the weight is equally distributed; otherwise, each member is treated
+as standalone model.
 """
 function equalWeights(data::YAXArray; use_members::Bool = true)
     dimension = hasdim(data, :member) ? :member : :model
@@ -210,14 +261,13 @@ end
 
 
 function writeWeightsToDisk(weights::ClimWIP, target_path::String)
-    target_path = individuatePath(target_path)
+    target_path = Data.individuatePath(target_path)
     config = weights.config
-    config = @set config.target_path = target_path
     weights = @set weights.config = config
     if endswith(target_path, ".jld2")
         jldsave(target_path; weights = weights)
     elseif endswith(target_path, ".nc")
-        saveWeightsAsNCFile(model_weights, target_path)
+        saveWeightsAsNCFile(weights, target_path)
     else
         serialize(target_path, weights)
     end
@@ -469,7 +519,7 @@ end
         dists_indep_all::YAXArray,
         dists_perform_all::YAXArray,
         config::ConfigWeights;
-        suffix_name::Stirng = "climwip"
+        suffix_name::String = "climwip"
     )
 
 Compute weight for each model in multi-model ensemble according to approach
@@ -513,8 +563,8 @@ function climwipWeights(
     names = String.(map(x -> join([x, suffix_name], "-"), ["wIP", "wI", "wP"]))
     weights_arr = cat([w, wI, wP]..., dims = Dim{:weight}(names))
     return ClimWIP(
-        performance_distances = dists_perform_all,
-        independence_distances = dists_indep_all,
+        performance_distances = dists_perform_all, # TODO: this will fail as performance_distances expects a Dict, not a YAXArray
+        independence_distances = dists_indep_all,  # TODO: same here
         Di = Di,
         Sij = Sij,
         w = weights_arr,
@@ -596,7 +646,7 @@ function brier(p_hat::Number, outcome::Int)
     if outcome != 1 && outcome != 0
         throw(
             ArgumentError(
-                "Event can either be observed (1) or not (1), input must be a number!",
+                "Event can either be observed (1) or not (0), input must be a number!",
             ),
         )
     end
@@ -715,8 +765,8 @@ function crpss(
     Data.throwErrorIfDimMissing(samples_baseline, :time)
     Data.throwErrorIfDimMissing(observations, :time)
     timesteps = lookup(samples_forecast, :time)
-    dims_fc = otherdims(samples_forecast, (:time, level_predictions))
-    dims_bl = otherdims(samples_baseline, (:time, level_predictions))
+    dims_fc = otherdims(samples_forecast, (:time, Data.modelDim(samples_forecast)))
+    dims_bl = otherdims(samples_baseline, (:time, Data.modelDim(samples_baseline)))
     dims_obs = otherdims(observations, :time)
     if (dims_fc != dims_bl) || (dims_fc != dims_obs)
         throw(
@@ -935,7 +985,7 @@ function computeLLInverseMSE(
     T = promote_type(eltype(data), eltype(obs), eltype(best_model))
     mses = Data.distancesData(data, obs, latitudes; metric = :mse, idx_model)
     if summarize_members
-        mses = Data.summarizeMembers(data, 1, model_names)
+        mses = Data.summarizeMembers(mses, 1, model_names)
     end
     if isempty(best_model)
         mses_best = fill(T(minimum(mses)), size(mses))
@@ -1086,7 +1136,8 @@ end
 
 
 function softmax(scores)
-    return exp.(scores) ./ sum(exp.(scores))
+    exponentiated = exp.(scores .- maximum(scores)) # subtract max for numerical stability
+    return exponentiated ./ sum(exponentiated)
 end
 
 
