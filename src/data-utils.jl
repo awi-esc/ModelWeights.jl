@@ -2069,9 +2069,11 @@ function alignWeightsAndData(data::YAXArray, weights::YAXArray)
     level_weights = Data.modelDim(weights)
     if level_data != level_weights
         if level_data == :member # here weights are defined on level of models
+            @warn "To align weights and data, data is averaged to level :model."
             data = summarizeMembers(data)
             level_data = :model
         else # here data is on level of models, but weights are on level of members
+            @warn "To align weights and data, weights are summed up to level :model."
             weights = summarizeMembers(weights; fn = sum)
         end
     end

@@ -6,7 +6,7 @@ Compute the weighted sum for each (lon,lat) grid point in `data`, weighted by `w
 # Arguments:
 
   - `data::YAXArray`: must have dimension 'model' or 'member'
-  - `weights::YAXArray`: weights for models or individual members
+  - `weights::YAXArray`: weights for models or individual members, must have a single dimension :model or :member
 """
 function weightedSum(data::YAXArray, weights::YAXArray)
     model_dim = Data.modelDim(data)
@@ -64,7 +64,7 @@ If no weight vector is provided, unweighted average is computed.
 # Arguments:
 
   - `data::YAXArray`: must have dimension 'model' or 'member'
-  - `weights::Union{YAXArray, Nothing} = nothing`: weights for models or individual members
+  - `weights::Union{YAXArray, Nothing} = nothing`: weights for models or individual members, must have a single dimension :model or :member
   - `use_members_equal_weights::Bool`:  if `weights` is nothing, all models receive
     equal weight. Then, if `use_members_equal_weights` is true, the number of members
     per model is taken into account, e.g. ["m1#run1", "m1#run2", "m1#run3", "m2#run1"] yields
@@ -85,6 +85,14 @@ function weightedAvg(
         weights = weights ./ Data.add(weights, model_dim)
     end
     return weightedSum(data, weights)
+end
+
+function weightedAvg(
+    data::YAXArray,
+    weights::YAXArray;
+    use_members_equal_weights::Bool = true,
+)
+    return weightedAvg(data; weights, use_members_equal_weights)
 end
 
 """
@@ -108,18 +116,9 @@ function weightedAvg(data::AbstractArray, weights::AbstractVector, idx_dim::Int)
     n_target_dims = length(target_dims)
     shape_w = map(x -> x==idx_dim ? length(weights) : 1, 1:(n_target_dims+1))
     weights = reshape(weights, shape_w...)
-
-    is_yax = isa(data, YAXArray)
-    # must materialize anyway since in new YAXArrays version this fails otherwise due to DiskArrayEngine
-    weighted = is_yax ? Array(data) .* weights : data .* weights
-    weighted_avg = dropdims(sum(weighted, dims = idx_dim); dims = idx_dim)
-    if is_yax
-        weighted_avg = YAXArray(
-            (dims(data)[filter(x -> x != idx_dim, 1:length(dims(data)))]...,),
-            weighted_avg,
-        )
-    end
-    return weighted_avg
+    # make sure that weights sum up to one
+    weights = weights ./ sum(weights)
+    return weightedSum(data, weights; dim = idx_dim)
 end
 
 

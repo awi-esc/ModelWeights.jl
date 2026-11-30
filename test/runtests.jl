@@ -1,16 +1,15 @@
 using Test
+using SafeTestsets
 
-@testset "ModelWeights tests" begin
-    @testset "Data tests" begin
-        include("data_tests.jl")
-    end
-    @testset "Utils tests" begin
-        include("utils_tests.jl")
-    end
-    @testset "Metadata tests" begin
-        include("metadata_tests.jl")
-    end
-    @testset "Weights tests" begin
-        include("weights_tests.jl")
-    end
+@safetestset "Data tests" begin
+    include("data_tests.jl")
+end
+@safetestset "Utils tests" begin
+    include("utils_tests.jl")
+end
+@safetestset "Metadata tests" begin
+    include("metadata_tests.jl")
+end
+@safetestset "Weights tests" begin
+    include("weights_tests.jl")
 end
