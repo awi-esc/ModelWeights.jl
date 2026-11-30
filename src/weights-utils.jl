@@ -8,10 +8,7 @@ Compute the weighted sum for each (lon,lat) grid point in `data`, weighted by `w
   - `data::YAXArray`: must have dimension 'model' or 'member'
   - `weights::YAXArray`: weights for models or individual members
 """
-function weightedSum(
-    data::YAXArray,
-    weights::YAXArray,
-)
+function weightedSum(data::YAXArray, weights::YAXArray)
     model_dim = Data.modelDim(data)
     # there can be more weights than data, even though levels are aligned
     if !hasdim(weights, model_dim) || lookup(weights, model_dim) != lookup(data, model_dim)
@@ -20,7 +17,8 @@ function weightedSum(
     dim = dimnum(data, model_dim)
     weighted_sum = weightedSum(Array(data), weights.data; dim)
     remaining_dims = otherdims(data, model_dim)
-    return isempty(remaining_dims) ? Data._zeroDimToScalar(weighted_sum) : YAXArray(remaining_dims, weighted_sum)
+    return isempty(remaining_dims) ? Data._zeroDimToScalar(weighted_sum) :
+           YAXArray(remaining_dims, weighted_sum)
 end
 
 
@@ -34,15 +32,15 @@ The summed dimension is dropped.
 
 # Keywords
 
-- `dims::Int=ndims(data)`: dimension along which weighted sum is computed, default: last dim
+  - `dims::Int=ndims(data)`: dimension along which weighted sum is computed, default: last dim
 """
-function weightedSum(
-    data::AbstractArray,
-    weights::AbstractArray;
-    dim::Int = ndims(data)
-)
+function weightedSum(data::AbstractArray, weights::AbstractArray; dim::Int = ndims(data))
     if size(data, dim) != length(weights)
-        throw(DimensionMismatch("size(data, $dim) = $(size(data, dim)) but length(weights) = $(length(weights))"))
+        throw(
+            DimensionMismatch(
+                "size(data, $dim) = $(size(data, dim)) but length(weights) = $(length(weights))",
+            ),
+        )
     end
     # broadcasting is done by matching positions, e.g. data=3x4 and weights=4 would fail
     # we need weights=1x4 to make it work
@@ -150,9 +148,9 @@ the same weight.
 
 # Keywords
 
-- `use_members::Bool = true`: if true, each model receives equal weight and among the
-members of each model, the weight is equally distributed; otherwise, each member is treated
-as standalone model.
+  - `use_members::Bool = true`: if true, each model receives equal weight and among the
+    members of each model, the weight is equally distributed; otherwise, each member is treated
+    as standalone model.
 """
 function equalWeights(data::YAXArray; use_members::Bool = true)
     dimension = hasdim(data, :member) ? :member : :model

@@ -2060,8 +2060,9 @@ are summed up to have weights and data on level of models, be aware that the wei
 have been computed for different simulations than the data.
 
 # Arguments
-- `data::YAXArray`: Must have dimension :model or :member
-- `weights::YAXArray`: Must have dimension :model or :member
+
+  - `data::YAXArray`: Must have dimension :model or :member
+  - `weights::YAXArray`: Must have dimension :model or :member
 """
 function alignWeightsAndData(data::YAXArray, weights::YAXArray)
     level_data = Data.modelDim(data)
