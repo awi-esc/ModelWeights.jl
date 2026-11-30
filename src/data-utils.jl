@@ -621,6 +621,24 @@ function updateGroupedDataMetadata(meta::Dict, grouped_data::DD.DimGroupByArray)
     return meta_new
 end
 
+function _experimentFromRecipe(config::Dict)
+    entries = Vector{Any}(get(config, "datasets", []))
+    for diag in values(config["diagnostics"])
+        append!(entries, get(diag, "additional_datasets", []))
+        for var in values(get(diag, "variables", Dict()))
+            push!(entries, var)  # older recipes: exp on the variable itself
+            append!(entries, get(var, "additional_datasets", []))
+        end
+    end
+    exps = unique(
+        e isa AbstractString ? String(e) : join(e, "-") for
+        e in (get(x, "exp", nothing) for x in entries) if !isnothing(e)
+    )
+    length(exps) == 1 ||
+        throw(ArgumentError("Expected exactly one experiment per recipe, found: $exps"))
+    return only(exps)
+end
+
 
 """
     metaDataFromESMValToolRecipes(
@@ -649,6 +667,7 @@ function metaDataFromESMValToolRecipes(
     meta_attribs = Vector{MetaData}()
     for path_config in paths_configs
         config = YAML.load_file(path_config)
+        experiment = _experimentFromRecipe(config)
         data_all = config["diagnostics"]
         aliases = keys(data_all)
 
@@ -662,12 +681,12 @@ function metaDataFromESMValToolRecipes(
                 var_stat = String.(split(k, "_"))
                 statistic =
                     length(var_stat) == 2 && var_stat[1] == variable ? var_stat[2] : nothing
-                if typeof(v["exp"]) <: AbstractString
-                    experiment = v["exp"]
-                else
-                    # TODO: when would this happen??
-                    experiment = join(v["exp"], "-")
-                end
+                # if typeof(v["exp"]) <: AbstractString
+                #     experiment = v["exp"]
+                # else
+                #     # for multiple experiments in one recipe, v["exp"] may be a list?!
+                #     experiment = join(v["exp"], "-")
+                # end
                 timerange = replace(get(v, "timerange", "full"), "/" => "-")
                 meta = MetaData(
                     variable,
@@ -1074,7 +1093,7 @@ function parsePath(path::String, ::ESMVTFormat)
     filename = first(splitext(basename(path)))
     parts = split(filename, "_")
     proj = parts[1]
-    if proj == "native6"
+    if proj in ["native6", "OBS6"]
         format_dict = length(parts) == 6 ? OBS_FIELD_INDICES : OBS_FIELD_INDICES_TR
         return _parseFilenameObs(filename, path, format_dict)
     elseif proj == "CMIP6"
