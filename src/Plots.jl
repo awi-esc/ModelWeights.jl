@@ -25,7 +25,8 @@ function mapValsToColors end
 function addMinorGrid! end
 function latitude2NorthSouth end
 function addColorBar end
-# function makeSubplots end 
+function addLegend! end
+# function makeSubplots end
 
 function plotWeights end
 function plotDistances end

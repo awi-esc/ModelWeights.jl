@@ -304,6 +304,7 @@ are given).
     other dimension.
   - `uncertainties`: only for data with a single dimension; must have dimension :confidence
     with lookup values "lower" and "upper".
+  - `dim_name::Symbol`: name of the dimension along which the timeseries are plotted.
   - `use_index::Bool`: if true, data is plotted against 1:n instead of against the values of
     dimension `dim_name`.
   - `colors`: single color used for all lines or vector with one color for every line; if
@@ -312,6 +313,10 @@ are given).
     given, otherwise :darkgrey.
   - `labels`: single label or vector with one label for every line; if nothing, lines of data
     with two dimensions are labeled with the values of the dimension other than `dim_name`.
+  - `label_unc::String`: label of the uncertainty band.
+  - `linestyle::Symbol`: linestyle used for all lines.
+  - `linewidth`: linewidth used for all lines.
+  - `alpha`: transparency of the uncertainty band.
 """
 function plotTimeseries!(
     ax::Axis,
@@ -331,7 +336,7 @@ function plotTimeseries!(
     if nb_dims > 2
         throw(
             ArgumentError(
-                "Timeseries can only be plotted for data with dimension $dim_name and just one other dimension.",
+                "Timeseries can only be plotted for data with dimension $(dim_name) and just one other dimension.",
             ),
         )
     end
@@ -342,12 +347,14 @@ function plotTimeseries!(
             ),
         )
     end
-    timesteps = Array(dims(data, dim_name))
-    if use_index
-        timesteps = 1:length(timesteps)
-    elseif typeof(timesteps[1]) == DateTime
-        timesteps = map(x -> Dates.year(x), timesteps)
-    end
+    # doesnt really makes sense to just assume years
+    # timesteps = Array(dims(data, dim_name))
+    # if use_index
+    #     timesteps = 1:length(timesteps)
+    # elseif typeof(timesteps[1]) == DateTime
+    #     timesteps = map(x -> Dates.year(x), timesteps)
+    # end
+    timesteps = use_index ? Array(range(1,length(timesteps))) : Array(dims(data, dim_name))
 
     idx_time_dim = dimnum(data, dim_name)
     idx_other_dim = idx_time_dim == 1 ? 2 : 1
@@ -394,56 +401,77 @@ end
 
 
 """
-    plotTimeseries(data::YAXArray;)
+    plotTimeseries(
+        data::YAXArray;
+        dim_name::Symbol = :time,
+        n_step::Int = 10,
+        xlabel = "time",
+        ylabel = "",
+        title = "",
+        legend_title = "",
+        add_legend = true,
+        legend_nb_rows::Union{Int,Nothing} = nothing,
+        fig_size::Union{Tuple,Nothing} = nothing,
+        kwargs...
+    )
 
-Plot timeseries of `data` against the indices of dimension `dim_name` in a new figure.
+Plot timeseries of `data` against the indices of dimension `dim_name` (default :time) in a new figure.
 
 For data with two dimensions, a legend with one entry for every line is added below the plot.
-Further data can be added with `plotTimeseries!(content(f[1,1]), data; use_index=true)`.
 
 # Arguments:
 
   - `data::YAXArray`: must have dimension `dim_name` (default: :time) and possibly one other dimension
+  - `dim_name::Symbol`: name of the dimension along which the timeseries are plotted.
   - `n_step::Int`: distance between xticks.
+  - `xlabel`: label of the x-axis.
+  - `ylabel`: label of the y-axis.
+  - `title`: title of the axis.
+  - `legend_title`: title of the legend (only for data with two dimensions).
+  - `add_legend`: whether to add a legend.
+  - `legend_nb_rows::Union{Int,Nothing}`: number of rows of the legend; if nothing, one row
+    is used for every 4 lines.
+  - `fig_size::Union{Tuple,Nothing}`: size of the figure; if nothing, Makie's default size
+    is used.
   - `kwargs...`: passed on to `plotTimeseries!`.
 """
 function plotTimeseries(
     data::YAXArray;
     dim_name::Symbol = :time,
     n_step::Int = 10,
+    xticks = nothing,
+    xticklabelrotation = 0,
     xlabel = "time",
     ylabel = "",
     title = "",
     legend_title = "",
+    add_legend = true,
     legend_nb_rows::Union{Int,Nothing} = nothing,
     fig_size::Union{Tuple,Nothing} = nothing,
     kwargs...,
 )
     nt = length(dims(data, dim_name))
-    xticks = nt < n_step ? (1:nt) : [1, (n_step:n_step:nt)...]
-
+    if isnothing(xticks)
+        ticks = nt < n_step ? (1:nt) : [1, (n_step:n_step:nt)...]
+        xticks = (ticks, string.(ticks))
+    end
     f = isnothing(fig_size) ? Figure() : Figure(size = fig_size)
     ax = Axis(
         f[1, 1],
         xlabel = xlabel,
         ylabel = ylabel,
         title = title,
-        xticks = (xticks, string.(xticks)),
+        xticks = xticks,
+        xticklabelrotation = xticklabelrotation,
     )
     plots = plotTimeseries!(ax, data; dim_name, use_index = true, kwargs...)
 
-    if ndims(data) == 2
-        n = length(plots)
-        n_rows = isnothing(legend_nb_rows) ? div(n, 4) + 1 : legend_nb_rows
-        Legend(
-            f[2, 1],
-            plots,
-            map(p -> p.label[], plots),
-            legend_title;
-            framevisible = false,
-            orientation = :horizontal,
-            nbanks = n_rows,
-            labelsize = 10,
+    if ndims(data) == 2 && add_legend
+        addLegend!(
+            f[2,1],
+            plots;
+            nbanks = isnothing(legend_nb_rows) ? 1 : legend_nb_rows,
+            title = legend_title,
         )
     end
     return f

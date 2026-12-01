@@ -98,7 +98,7 @@ end
 
 """
     makeSubplots
-    
+
 # Arguments:
 
 """
@@ -220,7 +220,7 @@ end
 
 # function getColormap(
 #     values::AbstractArray, split_at::Number;
-#     col_name::Symbol = :RdBu, 
+#     col_name::Symbol = :RdBu,
 #     scale::Union{Symbol, Nothing} = nothing,
 #     rev::Bool = true
 # )
@@ -230,7 +230,7 @@ end
 #         error("Cant split colors at $(split_at) as it is not in range of given values!")
 #     end
 #     frac_upto_x = (split_at - vmin) / len_range
-#     return cgrad(col_name, [frac_upto_x]; scale, rev) # at this point btw. 0 and 1, colors are positioned 
+#     return cgrad(col_name, [frac_upto_x]; scale, rev) # at this point btw. 0 and 1, colors are positioned
 # end
 
 
@@ -246,7 +246,7 @@ function _colorbarPosition(gp::GridPosition, pos::Symbol; use_span::Bool = false
         return use_span ? gp.layout[1:row, c] : gp.layout[row, c]
     elseif pos == :t
         r = row - 1
-        return use_span ? gp.layout[r, 1:col] : gp.layout[r, col] 
+        return use_span ? gp.layout[r, 1:col] : gp.layout[r, col]
     elseif pos == :b
         r = row + 1
         return use_span ? gp.layout[r, 1:col] : gp.layout[r, col]
@@ -257,9 +257,9 @@ end
 
 
 function addColorBar(
-    gp::GridPosition, 
+    gp::GridPosition,
     color_map,
-    color_range, 
+    color_range,
     pos::Symbol;
     legend_label::String = "",
     fontsize::Int = 15,
@@ -267,27 +267,49 @@ function addColorBar(
     clip_vals_colorbar::Bool = false,
     lowclip = nothing,
     highclip = nothing
-) 
-    if clip_vals_colorbar 
+)
+    if clip_vals_colorbar
         color_low = isnothing(lowclip) ? color_map[1] : lowclip
         color_high = isnothing(highclip) ? color_map[end] : highclip
         clip_kwargs = (;highclip = color_high, lowclip = color_low)
     else
         clip_kwargs = (;)
     end
-    orientation_kwargs = pos in [:r, :l] ? 
+    orientation_kwargs = pos in [:r, :l] ?
         (; width = Fixed(colorbar_size), flipaxis = pos == :r, vertical = true) :
         (; height = Fixed(colorbar_size), flipaxis = pos == :t, vertical = false)
-    
+
     return Colorbar(
         gp;
         colormap = color_map,
         colorrange = color_range,
         labelsize = fontsize,
-        ticklabelsize = fontsize - 2, 
-        label = legend_label, 
+        ticklabelsize = fontsize - 2,
+        label = legend_label,
         ticksvisible = false,
         clip_kwargs...,
         orientation_kwargs...
     )
+end
+
+function addLegend!(
+    gp::GridPosition,
+    plots;
+    nbanks = 1,
+    orientation = :horizontal,
+    framevisible = false,
+    title = "",
+    labelsize = 10,
+)
+    Legend(
+        gp,
+        plots,
+        map(p -> p.label[], plots),
+        title;
+        framevisible = framevisible,
+        orientation = orientation,
+        nbanks = nbanks,
+        labelsize = labelsize,
+    )
+    return nothing
 end
