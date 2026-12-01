@@ -460,7 +460,7 @@ function writeDataToDisk(
         mkpath(target_dir)
     end
     if endswith(target_path, ".jld2")
-        jldsave(target_path; data = data)
+        JLD2.jldsave(target_path; data = data)
     else
         serialize(target_path, data)
     end
@@ -483,7 +483,7 @@ function readDataFromDisk(target_path::String; variable::String = "data")
         if isempty(variable)
             throw(ArgumentError("To load .jld2 data, specify argument variable!"))
         end
-        f = jldopen(target_path, "r")
+        f = JLD2.jldopen(target_path, "r")
         data = f[variable]
         close(f)
     else

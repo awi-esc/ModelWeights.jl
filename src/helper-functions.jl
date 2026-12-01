@@ -38,7 +38,11 @@ end
 """
 function throwErrorIfDimMissing(data::YAXArray, dim::Symbol)
     if !hasdim(data, dim)
-        throw(ArgumentError("Data must have dimension $(dim). Found: $(name.(dims(data)))"))
+        throw(
+            ArgumentError(
+                "Data must have dimension $(dim). Found: $(DD.name.(dims(data)))",
+            ),
+        )
     end
     return nothing
 end
