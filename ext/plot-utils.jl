@@ -1,7 +1,7 @@
 using Colors: Colorant
 
 
-function savePlot(fig, target_path::String; overwrite::Bool=false, verbose::Bool=true)
+function savePlot(fig, target_path::String; overwrite::Bool = false, verbose::Bool = true)
     target_path = overwrite ? target_path : Data.individuatePath(target_path)
     if !isdir(dirname(target_path))
         mkpath(dirname(target_path))
@@ -13,7 +13,11 @@ function savePlot(fig, target_path::String; overwrite::Bool=false, verbose::Bool
 end
 
 function savePlot(
-    fig, target_dir::String, target_fn::String; overwrite::Bool=false, verbose::Bool=true
+    fig,
+    target_dir::String,
+    target_fn::String;
+    overwrite::Bool = false,
+    verbose::Bool = true,
 )
     savePlot(fig, joinpath(target_dir, target_fn); overwrite, verbose)
 end
@@ -37,7 +41,8 @@ function plotDistMatrices(distMat, diagnostic, models, modelRefs)
 end
 
 
-""" longitude2EastWest(lon::Number)
+"""
+longitude2EastWest(lon::Number)
 
 Convert longitudes from -180° to 180° into 0° to 180° East/West.
 """
@@ -45,7 +50,8 @@ function longitude2EastWest(lon::Number)
     return lon > 0 ? "$(lon)°E" : "$(abs(lon))°W"
 end
 
-""" latitude2NorthSouth(lat::Number)
+"""
+latitude2NorthSouth(lat::Number)
 
 Convert latitudes from -90° to 90° into 0° to 90° North/South.
 """
@@ -76,16 +82,18 @@ function convertKgsToSv!(data::YAXArray)
 end
 
 
-""" getClosestGridPoint(location::Dict, longitudes::Vector, latitudes::Vector)
+"""
+getClosestGridPoint(location::Dict, longitudes::Vector, latitudes::Vector)
 
 Find the grid point in grid defined by `longitudes` and `latitudes` that is
 closest to `location`.
 
 # Arguments
-- `location::Dict`: 'lon', 'lat' of position for which closest grid point is
-returned, `lon` must be given from -180° to 180°
-- `longitudes::Vector`: grid longitudes measured from -180° to 180°
-- `latitudes::Vector`: grid latitudes measured from -90° to 90°
+
+  - `location::Dict`: 'lon', 'lat' of position for which closest grid point is
+    returned, `lon` must be given from -180° to 180°
+  - `longitudes::Vector`: grid longitudes measured from -180° to 180°
+  - `latitudes::Vector`: grid latitudes measured from -90° to 90°
 """
 function getClosestGridPoint(location::Dict, longitudes::Vector, latitudes::Vector)
     idx_lat = argmin(abs.(latitudes .- location["lat"]))
@@ -100,7 +108,6 @@ end
     makeSubplots
 
 # Arguments:
-
 """
 function makeSubplots(
     data::AbstractArray,
@@ -158,7 +165,7 @@ function makeSubplots(
                 #pos_legend = pos_legend,
                 xlabel = xlabel,
                 ylabel = ylabel,
-                xlabel_rotate = xlabel_rotate
+                xlabel_rotate = xlabel_rotate,
             )
         else
             plotValsOnMap!(
@@ -173,7 +180,7 @@ function makeSubplots(
                 #pos_legend = pos_legend,
                 xlabel = xlabel,
                 ylabel = ylabel,
-                xlabel_rotate = xlabel_rotate
+                xlabel_rotate = xlabel_rotate,
             )
         end
     end
@@ -181,8 +188,8 @@ function makeSubplots(
 end
 
 
-function gradColors(values::AbstractArray; name::Symbol=:thermal, rev=true)
-    cmap = cgrad(name, rev=rev, 0:0.1:1)
+function gradColors(values::AbstractArray; name::Symbol = :thermal, rev = true)
+    cmap = cgrad(name, rev = rev, 0:0.1:1)
     vmin, vmax = minimum(values), maximum(values)
     # normalization function
     norm(v) = (v - vmin) / (vmax - vmin)
@@ -192,22 +199,33 @@ end
 
 
 function addMinorGrid!(ax, data_x::AbstractArray, data_y::AbstractArray; by = 0.5)
-    ax.xminorticks = floor(minimum(data_x)) : by : ceil(maximum(data_x))
-    ax.yminorticks = floor(minimum(data_y)) : by : ceil(maximum(data_y))
+    ax.xminorticks = floor(minimum(data_x)):by:ceil(maximum(data_x))
+    ax.yminorticks = floor(minimum(data_y)):by:ceil(maximum(data_y))
     ax.xminorgridvisible = true
     ax.yminorgridvisible = true
     return nothing
 end
 
 
-function mapValsToColorScheme(vals; col_pos= :Reds, col_neg = :Blues, col_interval = :RdBu, rev=true, scale=nothing)
+function mapValsToColorScheme(
+    vals;
+    col_pos = :Reds,
+    col_neg = :Blues,
+    col_interval = :RdBu,
+    rev = true,
+    scale = nothing,
+)
     vmin, vmax = extrema(vals)
     color = vmin >= 0 ? col_pos : (vmax <= 0 ? col_neg : col_interval)
-    return cgrad(color; rev=rev, scale=scale)
+    return cgrad(color; rev = rev, scale = scale)
 end
 
 
-function mapValsToColors(values::AbstractArray; colormap::Union{Nothing, Symbol} = nothing, scale=nothing)
+function mapValsToColors(
+    values::AbstractArray;
+    colormap::Union{Nothing,Symbol} = nothing,
+    scale = nothing,
+)
     vmin, vmax = extrema(values)
     len_range = vmax - vmin
     normalized = (values .- vmin) ./ len_range
@@ -266,16 +284,17 @@ function addColorBar(
     colorbar_size::Int = 15,
     clip_vals_colorbar::Bool = false,
     lowclip = nothing,
-    highclip = nothing
+    highclip = nothing,
 )
     if clip_vals_colorbar
         color_low = isnothing(lowclip) ? color_map[1] : lowclip
         color_high = isnothing(highclip) ? color_map[end] : highclip
-        clip_kwargs = (;highclip = color_high, lowclip = color_low)
+        clip_kwargs = (; highclip = color_high, lowclip = color_low)
     else
         clip_kwargs = (;)
     end
-    orientation_kwargs = pos in [:r, :l] ?
+    orientation_kwargs =
+        pos in [:r, :l] ?
         (; width = Fixed(colorbar_size), flipaxis = pos == :r, vertical = true) :
         (; height = Fixed(colorbar_size), flipaxis = pos == :t, vertical = false)
 
@@ -288,7 +307,7 @@ function addColorBar(
         label = legend_label,
         ticksvisible = false,
         clip_kwargs...,
-        orientation_kwargs...
+        orientation_kwargs...,
     )
 end
 

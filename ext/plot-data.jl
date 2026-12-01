@@ -354,7 +354,7 @@ function plotTimeseries!(
     # elseif typeof(timesteps[1]) == DateTime
     #     timesteps = map(x -> Dates.year(x), timesteps)
     # end
-    timesteps = use_index ? Array(range(1,length(timesteps))) : Array(dims(data, dim_name))
+    timesteps = use_index ? Array(range(1, length(timesteps))) : Array(dims(data, dim_name))
 
     idx_time_dim = dimnum(data, dim_name)
     idx_other_dim = idx_time_dim == 1 ? 2 : 1
@@ -468,7 +468,7 @@ function plotTimeseries(
 
     if ndims(data) == 2 && add_legend
         addLegend!(
-            f[2,1],
+            f[2, 1],
             plots;
             nbanks = isnothing(legend_nb_rows) ? 1 : legend_nb_rows,
             title = legend_title,
