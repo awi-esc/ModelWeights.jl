@@ -20,6 +20,7 @@ using YAXArrays: YAXArray, open_dataset, mapCube, concatenatecubes, InDims, OutD
 export DataMap, defineDataMap
 export loadDataFromESMValTool, loadDataFromYAML
 export summarizeMembers, summarizeMembers!
+export GroupedYAXArray, group, groupReduce, meanSkipMissing
 export subsetModelData, subsetModelData!, sharedModels
 export MODEL_MEMBER_DELIM
 
@@ -413,7 +414,54 @@ const CONSTRAINTS_TO_META = Dict(
     :members => :member_id,
 )
 
+## ---------------------- Convenience structs -------------------------------------------- #
+"""
+    GroupedYAXArray
+
+Result of [`group`](@ref): the data together with the indices along the grouped dimension
+`dim` for every group key. Reduce it with [`groupReduce`](@ref); `g[i]` returns the data of
+the i-th group.
+
+# Fields
+
+  - `data::YAXArray`: the grouped data.
+  - `dim::Symbol`: dimension along which the data is grouped, e.g. :time.
+  - `new_dim::Symbol`: name of the dimension that replaces `dim` after reducing, e.g. :month.
+  - `keys::Vector`: sorted unique group keys, e.g. 1:12 for months.
+  - `indices::Vector{Vector{Int}}`: indices in `dim` for every group in `keys`.
+"""
+struct GroupedYAXArray
+    data::YAXArray
+    dim::Symbol
+    new_dim::Symbol
+    keys::Vector # TODO: rename to grp_names
+    indices::Vector{Vector{Int}}
+end
+
+
+
+
 ## ---------------------------- Extensions for Base functions ---------------------------- #
+Base.length(g::GroupedYAXArray) = length(g.keys)
+Base.getindex(g::GroupedYAXArray, i::Integer) =
+    selectdim(g.data, dimnum(g.data, g.dim), g.indices[i])
+
+function Base.show(io::IO, ::MIME"text/plain", g::GroupedYAXArray)
+    n = length(g.keys)
+    sizes = length.(g.indices)
+    shown_keys =
+        n <= 6 ? join(g.keys, ", ") : "$(join(g.keys[1:3], ", ")), …, $(g.keys[end])"
+    shown_sizes = allequal(sizes) ? "$(first(sizes)) each" : join(sizes, ", ")
+    others = otherdims(g.data, g.dim)
+    shown_others =
+        isempty(others) ? "none" :
+        join(["$(DD.name(d)) ($(length(d)))" for d in others], ", ")
+    println(io, "GroupedYAXArray: :$(g.dim) → :$(g.new_dim), $n groups")
+    println(io, "  keys:       ", shown_keys)
+    println(io, "  sizes:      ", shown_sizes)
+    print(io, "  other dims: ", shown_others)
+end
+
 function Base.isempty(constr::AbstractConstraint)
     all(f -> isempty(getfield(constr, f)), fieldnames(typeof(constr)))
 end

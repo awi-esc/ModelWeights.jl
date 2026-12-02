@@ -1,6 +1,7 @@
 import ModelWeights.Data as mwd
 
-using DimensionalData: Dim, dims
+import DimensionalData as DD
+using DimensionalData: Dim, dims, At
 using Test
 using YAXArrays
 
@@ -168,3 +169,52 @@ end
 #     data = mwd.defineDataMap(paths_lgm, ids; dtype, filename_format, constraint)
 #     @test length(data["lgm-tas-data"].member) == 1
 # end
+
+
+@testset "Test group and groupReduce" begin
+    Dates = mwd.Dates
+    val(x) = only(Array(x)) # value of a 0-dimensional selection
+    times = [Dates.DateTime(y, m) for y = 2000:2002 for m = 1:12]
+    models = ["ESM1", "ESM2"]
+    vals = Array{Union{Missing,Float64}}(reshape(Float64.(1:(36*2)), 36, 2))
+    vals[1, 2] = missing # January 2000 of ESM2
+    ts = YAXArray((Dim{:time}(times), Dim{:model}(models)), vals, Dict("units" => "km2"))
+
+    g = mwd.group(ts, Dates.month)
+    @test g.keys == collect(1:12)
+    @test g.new_dim == :month
+    @test all(length.(g.indices) .== 3)
+    @test g.indices[1] == [1, 13, 25]
+    @test size(g[2]) == (3, 2)
+
+    m = mwd.groupReduce(g, mwd.meanSkipMissing)
+    @test collect(DD.name.(dims(m))) == [:month, :model]
+    @test collect(dims(m, :month)) == collect(1:12)
+    @test collect(dims(m, :model)) == models
+    @test val(m[month=At(1), model=At("ESM1")]) ≈ (1 + 13 + 25) / 3
+    @test val(m[month=At(1), model=At("ESM2")]) ≈ (49 + 61) / 2 # missing skipped
+    @test val(m[month=At(12), model=At("ESM2")]) ≈ (48 + 60 + 72) / 3
+    @test m.properties["units"] == "km2"
+    @test !any(ismissing, m)
+
+    # reusing the grouping with another function
+    mx = mwd.groupReduce(g, maximum)
+    @test val(mx[month=At(3), model=At("ESM1")]) == 27
+    @test ismissing(val(mwd.groupReduce(g, sum)[month=At(1), model=At("ESM2")]))
+
+    # shortcut, grouped dimension not first, anonymous key function
+    ts_t = YAXArray((Dim{:model}(models), Dim{:time}(times)), permutedims(vals))
+    y = mwd.groupReduce(ts_t, Dates.year, mwd.meanSkipMissing)
+    @test collect(DD.name.(dims(y))) == [:model, :year]
+    @test val(y[model=At("ESM1"), year=At(2001)]) ≈ sum(13:24) / 12
+    q = mwd.groupReduce(ts_t, t -> Dates.quarterofyear(t), maximum; new_dim = :quarter)
+    @test collect(dims(q, :quarter)) == [1, 2, 3, 4]
+
+    # one-dimensional data
+    v = mwd.groupReduce(ts[model=At("ESM1")], Dates.month, mwd.meanSkipMissing)
+    @test size(v) == (12,)
+    @test val(v[month=At(2)]) ≈ (2 + 14 + 26) / 3
+
+    @test_throws ArgumentError mwd.group(ts, Dates.month; dim = :lat)
+    @test ismissing(mwd.meanSkipMissing([missing, missing]))
+end
