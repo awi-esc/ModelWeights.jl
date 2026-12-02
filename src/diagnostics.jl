@@ -137,7 +137,7 @@ end
 function standardDev(data::YAXArray, dimension::Symbol)
     throwErrorIfDimMissing(data, dimension)
     standard_devs = dropdims(stats.std(data, dims = dimension), dims = dimension)
-    return YAXArray(otherdims(data, dimension), standard_devs, deepcopy(data.properties))
+    return YAXArray(otherdims(data, dimension), Array(standard_devs), deepcopy(data.properties))
 end
 
 
