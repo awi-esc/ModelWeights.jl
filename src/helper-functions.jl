@@ -173,7 +173,7 @@ end
 Return a copy of `data` with values given in Kelvin covnerted into Degree Celsius.
 """
 function kelvinToCelsius(data::YAXArray)
-    df = YAXArray(data.axes, Array(data.data), deepcopy(data.properties))
+    df = YAXArray(data.axes, Array(data), deepcopy(data.properties))
     kelvinToCelsius!(df)
     return df
 end
@@ -216,7 +216,7 @@ meta data are updated.
 See also [`convertToSv!`](@ref)
 """
 function convertToSv(data::YAXArray)
-    df = YAXArray(data.axes, Array(data.data), deepcopy(data.properties))
+    df = YAXArray(data.axes, Array(data), deepcopy(data.properties))
     convertToSv!(df)
     return df
 end
@@ -249,7 +249,7 @@ Return new YAXArray with `data` converted from m^2 to km^2.
 See also [`m2ToKm2!`](@ref)
 """
 function m2ToKm2(data::YAXArray; scale = 1)
-    df = YAXArray(data.axes, Array(data.data), deepcopy(data.properties))
+    df = YAXArray(data.axes, Array(data), deepcopy(data.properties))
     m2ToKm2!(df; scale)
     return df
 end
@@ -426,7 +426,7 @@ end
 Convert longitudes measured from 0° to 360° into  -180° to 180° scale.
 """
 function lon360to180(lon::T) where {T<:Real}
-    return lon > 179 ? lon - 360 : lon
+    return lon >= 180 ? lon - 360 : lon
 end
 
 function lon360to180(data::YAXArray; west_to_east::Bool = false)
@@ -524,7 +524,7 @@ function insertSingletonDim(A::YAXArray, idx::Int, name::Symbol, val::String)
 end
 
 function _insertSingletonDim(A::YAXArray, idx::Int, ::Val{name}, val::String) where {name}
-    A_mat = insertSingletonDim(parent(A), idx)
+    A_mat = insertSingletonDim(Array(A), idx)
     old_dims = dims(A)
     new_dim = Dim{name}([val])
 
