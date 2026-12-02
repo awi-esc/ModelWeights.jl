@@ -72,7 +72,7 @@ function indexModel(
     model_dims::NTuple{N,Symbol},
     indices::AbstractVector{<:Integer},
 ) where {N}
-    data = YAXArray(data.axes, data.data, deepcopy(data.properties))
+    data = YAXArray(data.axes, Array(data), deepcopy(data.properties))
     dim_names = dimNames(data)
     index_vec = map(dim_names) do name
         name in model_dims ? indices : Colon()
@@ -218,7 +218,7 @@ function combineModelsFromMultipleFiles(
     if has_0_dims
         dimData = dimData[temp=1]
     end
-    dimData = YAXArray(dimData.axes, dimData, meta_dict)
+    dimData = YAXArray(dims(dimData), Array(dimData), meta_dict)
     if length(model_names) != length(unique(model_names))
         counts = countMap(model_names)
         duplicates = [k for (k, v) in counts if v > 1]
@@ -849,7 +849,7 @@ function alignTimeseries(data::Vector{<:YAXArray}; model_times::Bool = false)
     return data_new
 end
 
-
+# TODO: here it is assumed that time is the last dimension
 function overlapTimeseries!(data::Vector{AbstractArray})
     if !all(map(x -> hasdim(x, :time), data))
         throw(ArgumentError("All datasets must have time dimension to align timeseries!"))
@@ -874,8 +874,8 @@ function overlapTimeseries!(data::Vector{AbstractArray})
         ds_slice = ds[time=indices]
         data[i] = YAXArray(
             (otherdims(ds, :time)..., Dim{:time}(timerange)),
-            ds_slice.data,
-            ds.properties,
+            Array(ds_slice),
+            deepcopy(ds.properties),
         )
     end
 end
@@ -1793,7 +1793,7 @@ function uncertaintyRanges(
         end
         qs = concatenatecubes(quantiles, dims(weights, :weight))
     end
-    return YAXArray(dims(qs), qs.data, meta)
+    return YAXArray(dims(qs), Array(qs), meta)
 end
 
 
@@ -2128,7 +2128,7 @@ function subsetDataMap(data::DataMap, ids::Vector{String})
     arrs = Vector{YAXArray}(undef, length(ids))
     for (i, id) in enumerate(ids)
         df = data[id]
-        arrs[i] = YAXArray(dims(df), df.data, deepcopy(df.properties))
+        arrs[i] = YAXArray(dims(df), Array(df), deepcopy(df.properties))
     end
     return defineDataMap(arrs, ids)
 end
@@ -2411,7 +2411,7 @@ function getSiextentMask(
     )
     # mapCube's output buffer is typed Union{Missing, Bool} regardless of `outtype`; downstream
     # boolean indexing (`array[mask]`) requires a strict Array{Bool}, so materialize it as one
-    return YAXArray(dims(mask), Array{Bool}(coalesce.(Array(mask.data), false)))
+    return YAXArray(dims(mask), Array{Bool}(coalesce.(Array(mask), false)))
 end
 
 

@@ -724,8 +724,8 @@ end
 
 
 function crpss(
-    samples_forecast::AbstractVector{<:Union{Missing,Number}},
-    samples_baseline::AbstractVector{<:Union{Missing,Number}},
+    samples_forecast::AbstractVector,
+    samples_baseline::AbstractVector,
     obs::Number,
 )
     crps_fc = crps(samples_forecast, obs)
@@ -992,7 +992,6 @@ function computeLLInverseMSE(
         )
     end
     return log.(mses_best ./ mses)
-    #return log.(1 ./ mses)
 end
 
 
@@ -1025,7 +1024,10 @@ function llInverseMSE(
         end
         lls = YAXArray((Dim{:model}(models), Dim{:diagnostic}(diagnostics)), lls)
     else
-        lls = YAXArray((Dim{:model}(models),), computeLLInverseMSE(data, obs; best_model))
+        lls = YAXArray(
+            (Dim{:model}(models),),
+            Array(computeLLInverseMSE(data, obs; best_model)),
+        )
     end
     return lls
 end
