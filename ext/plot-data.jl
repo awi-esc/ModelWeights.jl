@@ -324,12 +324,12 @@ function plotTimeseries!(
     uncertainties::Union{AbstractArray,Nothing} = nothing,
     dim_name::Symbol = :time,
     use_index::Bool = false,
-    colors = nothing,
+    colors::Union{Symbol,AbstractVector,Nothing} = nothing,
     color_unc = nothing,
-    labels::Union{AbstractVector,AbstractString,Nothing} = nothing,
+    labels::Union{AbstractString,AbstractVector,Nothing} = nothing,
     label_unc::String = "",
-    linestyle::Symbol = :solid,
-    linewidth = 3,
+    linestyle::Union{Symbol,AbstractVector{Symbol}} = :solid,
+    linewidth::Union{Int,AbstractVector{Int}} = 3,
     alpha = 0.5, # just for the uncertainy band
 )
     nb_dims = ndims(data)
@@ -362,29 +362,38 @@ function plotTimeseries!(
     if isnothing(labels) && nb_dims == 2
         labels = string.(Array(dims(data)[idx_other_dim]))
     end
-    for (name, vals) in (("colors", colors), ("labels", labels))
-        if vals isa AbstractVector && length(vals) != n
-            throw(ArgumentError("Got $(length(vals)) $name for $n timeseries."))
-        end
-    end
+    lws = isa(linewidth, Int) ? fill(linewidth, n) : linewidth
+    lsts = isa(linestyle, Symbol) ? fill(linestyle, n) : linestyle
+    clrs = isa(colors, Symbol) ? fill(colors, n) : colors
+    lbls = isa(labels, AbstractString) ? fill(labels, n) : labels
+
+    checkSize(vec, n) = isnothing(vec) || length(vec) == n
+    checkSize(lws, n) ||
+        throw(ArgumentError("Got $(length(lws)) linewidths for $n timeseries."))
+    checkSize(lsts, n) ||
+        throw(ArgumentError("Got $(length(lsts)) linestyles for $n timeseries."))
+    isnothing(colors) ||
+        checkSize(clrs, n) ||
+        throw(ArgumentError("Got $(length(clrs)) colors for $n timeseries."))
+    isnothing(labels) ||
+        checkSize(lbls, n) ||
+        throw(ArgumentError("Got $(length(lbls)) labels for $n timeseries."))
 
     plots = []
     for idx = 1:n
         vals = nb_dims == 1 ? data : selectdim(data, idx_other_dim, idx)
-        kwargs = Dict{Symbol,Any}(:linestyle => linestyle, :linewidth => linewidth)
+        kwargs = Dict{Symbol,Any}(:linestyle => lsts[idx], :linewidth => lws[idx])
         if !isnothing(colors)
-            kwargs[:color] = colors isa AbstractVector ? colors[idx] : colors
+            kwargs[:color] = clrs[idx]
         end
         if !isnothing(labels)
-            kwargs[:label] = labels isa AbstractVector ? labels[idx] : labels
+            kwargs[:label] = lbls[idx]
         end
         push!(plots, lines!(ax, timesteps, vec(coalesce.(vals, NaN)); kwargs...))
     end
     if !isnothing(uncertainties)
         if isnothing(color_unc)
-            color_unc =
-                isnothing(colors) ? :darkgrey :
-                (colors isa AbstractVector ? colors[1] : colors)
+            color_unc = isnothing(colors) ? :darkgrey : clrs[1]
         end
         bandplot = band!(
             ax,
