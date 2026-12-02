@@ -316,7 +316,7 @@ function summarizeMembersVector(data::YAXArray; fn::Function = stats.mean)
         #summarized = selectdim(fn(dat; dims = (:model,)), idx_model, 1)
 
         meta = subsetMeta(deepcopy(data.properties), model_indices[m]; simplify = true)
-        summarized_data_all[i] = YAXArray(dims(summarized), summarized.data, meta)
+        summarized_data_all[i] = YAXArray(dims(summarized), Array(summarized), meta)
     end
     summarized_data =
         combineModelsFromMultipleFiles(summarized_data_all; model_names = models_uniq)
@@ -535,11 +535,13 @@ function loadPreprocData(
             if hasfield(T, :mip)
                 props["mip_era"] = meta.mip
             end
-            if is_cmip
-                # returns member name
-                push!(model_names, fixModelNameInconsistenciesCMIP(ds.properties, meta))
-            end
-            push!(data, YAXArray(Tuple(dimensions), allowmissing(ds_var), props))
+            # fixModelNameInconsistenciesCMIP returns member name
+            push!(
+                model_names,
+                is_cmip ? fixModelNameInconsistenciesCMIP(ds.properties, meta) :
+                String(meta.model),
+            )
+            push!(data, YAXArray(Tuple(dimensions), allowmissing(Array(ds_var)), props))
         end
     end
     return isempty(data) ? nothing :
@@ -1399,4 +1401,100 @@ function _getFilteredMetaData(
     meta_data = [_ofKind(parsePath.(paths, Ref(fn_format)), T) for paths in paths_to_files]
     _filterMeta!(meta_data, constraint, constraint_ts, fn_format, level)
     return meta_data
+end
+
+"""
+    group(data::YAXArray, dim::Symbol, by::Function; new_dim::Symbol = Symbol(by))
+
+Group `data` along dimension `dim` by the key `by(x)` of each lookup value `x`, e.g.
+`group(data, Dates.month)` groups monthly data by month of the year.
+
+Return a [`GroupedYAXArray`](@ref) that can be reduced with [`groupReduce`](@ref) as often
+as needed without grouping again.
+
+# Arguments
+
+  - `data::YAXArray`: must have dimension `dim`.
+  - `dim::Symbol`: dimension to group along.
+  - `by::Function`: maps each lookup value of `dim` to its group key; keys must be sortable.
+
+# Keywords
+
+  - `new_dim::Symbol`: name of the dimension that replaces `dim` after reducing (default:
+    name of `by`, e.g. :month for `Dates.month`; set it for anonymous functions).
+"""
+function group(data::YAXArray, dim::Symbol, by::Function; new_dim::Symbol = Symbol(by))
+    throwErrorIfDimMissing(data, dim)
+    keys_all = by.(lookup(data, dim))
+    keys_uniq = sort(unique(keys_all))
+    indices = [findall(==(k), keys_all) for k in keys_uniq]
+    return GroupedYAXArray(data, dim, new_dim, keys_uniq, indices)
+end
+
+"""
+    groupReduce(g::GroupedYAXArray, fn::Function)
+
+Reduce every group of `g` along the grouped dimension with `fn`.
+
+Return a YAXArray in which the grouped dimension `g.dim` is replaced, at the same position,
+by `g.new_dim` with the group keys as lookup values; all other dimensions are kept.
+
+# Arguments
+
+  - `g::GroupedYAXArray`: as returned by [`group`](@ref).
+  - `fn::Function`: maps a vector of values to a single value, e.g.
+    [`meanSkipMissing`](@ref) or `maximum`.
+"""
+function groupReduce(g::GroupedYAXArray, fn::Function)
+    arr = g.data
+    idx_dim = dimnum(g.data, g.dim)
+    other_sizes = Tuple(size(arr, i) for i = 1:ndims(arr) if i != idx_dim)
+    out_size = ntuple(i -> i == idx_dim ? length(g.keys) : size(arr, i), ndims(arr))
+
+    # ntuple(f, n) builds a tuple of length n by applying function f to indices 1..n
+    # sample is just sample input to function fn, so that we can get the type of the return
+    # value of fn next.
+    sample = view(arr, ntuple(i -> i == idx_dim ? g.indices[i] : 1, ndims(arr))...)
+    T = Base.promote_op(fn, typeof(sample))
+    out = Array{T}(undef, out_size)
+
+    # other_sizes does not include the dimension along which the data is reduced.
+    for (i, idxs) in enumerate(g.indices)
+        for I in CartesianIndices(other_sizes)
+            before = Tuple(I)[1:(idx_dim-1)]
+            after = Tuple(I)[idx_dim:end]
+            out[before..., i, after...] = fn(view(arr, before..., idxs, after...))
+        end
+    end
+    # replace dimension along which the data is reduced by new name
+    out_dims = map(d -> DD.name(d) == g.dim ? Dim{g.new_dim}(g.keys) : d, dims(g.data))
+    return YAXArray(out_dims, out, deepcopy(g.data.properties))
+end
+
+"""
+    groupReduce(
+        data::YAXArray, by::Function, fn::Function;
+        dim::Symbol = :time, new_dim::Symbol = Symbol(by)
+    )
+
+Shortcut for `groupReduce(group(data, by; dim, new_dim), fn)`, see [`group`](@ref).
+"""
+function groupReduce(
+    data::YAXArray,
+    by::Function,
+    fn::Function;
+    dim::Symbol = :time,
+    new_dim::Symbol = Symbol(by),
+)
+    return groupReduce(group(data, by; dim, new_dim), fn)
+end
+
+"""
+    meanSkipMissing(x)
+
+Mean of the non-missing values in `x`; `missing` if all values are missing.
+"""
+function meanSkipMissing(x)
+    vals = collect(skipmissing(x))
+    return isempty(vals) ? missing : stats.mean(vals)
 end
