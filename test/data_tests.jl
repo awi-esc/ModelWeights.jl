@@ -1,61 +1,58 @@
 import ModelWeights.Data as mwd
-
 import DimensionalData as DD
+
+using Dates
 using DimensionalData: Dim, dims, At
 using Test
 using YAXArrays
 
 
-longitudes = [12.5, 17.5, 22.5, 27.5, 32.5, 37.5, 42.5, 47.5, 52.5]
-latitudes = [-77.5, -72.5, -67.5, -62.5, -57.5, -52.5, -47.5]
-arr1 = YAXArray(
-    (
-        Dim{:lat}(latitudes),
-        Dim{:lon}(longitudes),
-        Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1", "ESM2#r1i1p1f2"]),
-    ),
-    rand(7, 9, 3),
-)
-arr2 = YAXArray(
-    (
-        Dim{:lat}(latitudes),
-        Dim{:lon}(longitudes),
-        Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1"]),
-    ),
-    rand(7, 9, 2),
-)
-
-weights = YAXArray(
-    (Dim{:member}(["ESM1#r1i1p1f1", "ESM2#r1i1p1f1", "ESM2#r1i1p1f2"]),),
-    [0.2, 0.3, 0.5],
-)
-
-a = [1.0 2.0 missing 4];
-b = [5.0 missing missing 8];
-c = [missing -1 0 1];
-
-d1 = reshape(vcat([1 2], [3 4], [5 6]), 2, 3, 1);
-d2 = reshape(1:6, 2, 3, 1);
-yax1 = YAXArray(
-    (Dim{:row}(["r1", "r2"]), Dim{:column}(["c1", "c2", "c3"]), Dim{:stack}(["s1"])),
-    d1,
-)
-yax2 = YAXArray(
-    (Dim{:row}(["r1", "r2"]), Dim{:column}(["c1", "c2", "c3"]), Dim{:stack}(["s1"])),
-    d2,
-)
+function yax(arr; properties = Dict{String,Any}(), dimensions...)
+    dims_tuple = map(
+        (name, vals) -> Dim{name}(vals),
+        Tuple(keys(dimensions)),
+        Tuple(values(dimensions)),
+    )
+    # the following reshapes the input data to match the given dimensions, the length of
+    # the input data must equal the sum of all dimensions.
+    shape = map(length, dims_tuple)
+    if ndims(arr) == 1 && length(shape) > 1
+        length(arr) != prod(shape) &&
+            throw(DimensionMismatch("input data cannot be reshaped to given dimensions."))
+        arr = reshape(arr, shape)
+    end
+    return YAXArray(dims_tuple, arr, properties)
+end
 
 
 function setupDataPaths()
-    paths_lgm_tas = ["data/lgm-cmip5-tas-climatologies", "data/lgm-cmip6-tas-climatologies"]
-    paths_lgm_tos = ["data/lgm-cmip5-tos-climatologies", "data/lgm-cmip6-tos-climatologies"]
-    paths_lgm_tas = joinpath.(pwd(), paths_lgm_tas)
-    paths_lgm_tos = joinpath.(pwd(), paths_lgm_tos)
+    paths_lgm_tas = joinpath.(
+        @__DIR__,
+        ["data/lgm-cmip5-tas-climatologies", "data/lgm-cmip6-tas-climatologies"],
+    )
+    paths_lgm_tos = joinpath.(
+        @__DIR__,
+        ["data/lgm-cmip5-tos-climatologies", "data/lgm-cmip6-tos-climatologies"],
+    )
+    paths_lgm_tas = joinpath.(@__DIR__, paths_lgm_tas)
+    paths_lgm_tos = joinpath.(@__DIR__, paths_lgm_tos)
     return Dict("lgm-tas" => paths_lgm_tas, "lgm-tos" => paths_lgm_tos)
 end
 
 
 @testset "Test joinDataMaps" begin
+    yax1 = yax(
+        reshape(vcat([1 2], [3 4], [5 6]), 2, 3, 1);
+        row = ["r1", "r2"],
+        column = ["c1", "c2", "c3"],
+        stack = ["s1"],
+    )
+    yax2 = yax(
+        reshape(1:6, 2, 3, 1);
+        row = ["r1", "r2"],
+        column = ["c1", "c2", "c3"],
+        stack = ["s1"],
+    )
     dm1 = mwd.DataMap(Dict("id1" => yax1))
     dm2 = mwd.DataMap(Dict("id2" => yax2))
     @test mwd.joinDataMaps(dm1, dm2) == mwd.DataMap(Dict("id1" => yax1, "id2" => yax2))
@@ -172,15 +169,14 @@ end
 
 
 @testset "Test group and groupReduce" begin
-    Dates = mwd.Dates
     val(x) = only(Array(x)) # value of a 0-dimensional selection
     times = [Dates.DateTime(y, m) for y = 2000:2002 for m = 1:12]
     models = ["ESM1", "ESM2"]
     vals = Array{Union{Missing,Float64}}(reshape(Float64.(1:(36*2)), 36, 2))
     vals[1, 2] = missing # January 2000 of ESM2
-    ts = YAXArray((Dim{:time}(times), Dim{:model}(models)), vals, Dict("units" => "km2"))
+    ts = yax(vals; properties = Dict("units" => "km2"), time = times, model = models)
 
-    g = mwd.group(ts, Dates.month)
+    g = mwd.group(ts, :time, Dates.month)
     @test g.keys == collect(1:12)
     @test g.new_dim == :month
     @test all(length.(g.indices) .== 3)
@@ -215,6 +211,6 @@ end
     @test size(v) == (12,)
     @test val(v[month=At(2)]) ≈ (2 + 14 + 26) / 3
 
-    @test_throws ArgumentError mwd.group(ts, Dates.month; dim = :lat)
+    @test_throws ArgumentError mwd.group(ts, :date, Dates.month)
     @test ismissing(mwd.meanSkipMissing([missing, missing]))
 end

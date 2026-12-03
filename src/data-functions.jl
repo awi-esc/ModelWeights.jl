@@ -1486,7 +1486,7 @@ function groupReduce(
     dim::Symbol = :time,
     new_dim::Symbol = Symbol(by),
 )
-    return groupReduce(group(data, by; dim, new_dim), fn)
+    return groupReduce(group(data, dim, by; new_dim), fn)
 end
 
 """
