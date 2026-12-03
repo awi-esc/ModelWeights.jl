@@ -311,6 +311,11 @@ function addColorBar(
     )
 end
 
+"""
+    addLegend(gp::GridPosition, plots; kwargs...)
+
+Add a legend at GridPosition `gp` for `plots`; Each plot must have a label.
+"""
 function addLegend!(
     gp::GridPosition,
     plots;
@@ -331,4 +336,32 @@ function addLegend!(
         labelsize = labelsize,
     )
     return nothing
+end
+
+
+"""
+    addLegend(gp::GridPosition, plots; kwargs...)
+
+Add a legend at GridPosition `gp` for `plots` with `labels`.
+"""
+function addLegend!(
+    gp::GridPosition,
+    plots,
+    labels;
+    nbanks = 1,
+    orientation = :horizontal,
+    framevisible = false,
+    title = "",
+    labelsize = 10,
+)
+    Legend(
+        gp,
+        plots,
+        labels,
+        title;
+        framevisible = framevisible,
+        orientation = orientation,
+        nbanks = nbanks,
+        labelsize = labelsize,
+    )
 end
