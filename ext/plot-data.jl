@@ -1,6 +1,6 @@
 """
     function plotValsOnMap!(
-        gp::GridPosition, means::AbstractArray, title::String;
+        gp::GridPosition, means::YAXArray, title::String;
         color_interval = :RdBu,
         color_neg = :Blues,
         color_pos = :Reds,
@@ -24,13 +24,19 @@
 
 Plot contours of world with an overlayed heatmap of the input data.
 
-# Arguments:
+# Arguments
+
+- means::YAXArray, must have dimensions :lon, :lat
+
+# Keywords
 
   - `color_range::Union{Nothing, Tuple}`: Real values, outside this range, a single color is used.
+  If not given, `color_range` is set to the minimum/maximum values of the data.
+  - `color_map`: e.g., `cgrad(:Blues, rev=true)`
 """
 function plotValsOnMap!(
     gp::GridPosition,
-    means::AbstractArray,
+    means::YAXArray,
     title::String;
     color_range::Union{Nothing,Tuple} = nothing,
     color_map = nothing,
@@ -117,7 +123,7 @@ function plotValsOnMap!(
             xticklabelsize = fontsize,
             yticklabelsize = fontsize,
             titlesize = fontsize,
-            titlefont = :regular,
+            titlefont = :bold,
         )
         # heatmap with colorrange maps
         hm = heatmap!(
