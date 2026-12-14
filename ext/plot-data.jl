@@ -26,12 +26,12 @@ Plot contours of world with an overlayed heatmap of the input data.
 
 # Arguments
 
-- means::YAXArray, must have dimensions :lon, :lat
+  - means::YAXArray, must have dimensions :lon, :lat
 
 # Keywords
 
   - `color_range::Union{Nothing, Tuple}`: Real values, outside this range, a single color is used.
-  If not given, `color_range` is set to the minimum/maximum values of the data.
+    If not given, `color_range` is set to the minimum/maximum values of the data.
   - `color_map`: e.g., `cgrad(:Blues, rev=true)`
 """
 function plotValsOnMap!(
