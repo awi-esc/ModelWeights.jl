@@ -1127,7 +1127,7 @@ function plotMapGrid!(
     end
 
     if !isempty(main_title)
-        Label(fig[0, :], main_title, fontsize = fontsize)
+        Label(fig[0, :], main_title, fontsize = fontsize, font = :bold)
     end
     # Add Colorbar(s):
     if add_sep_colorbars
