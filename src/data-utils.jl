@@ -2195,7 +2195,7 @@ function repeatModel(data::AbstractArray, n_rep::Int; index::Int = 2)
     return data_rep
 end
 
-function initYAX(dimensions, ::Type{T}) where {T<:Number}
+function initYAX(dimensions; t::Type{T} = Float64) where {T<:Number}
     data = Array{Union{Missing,T}}(missing, size(dimensions)...)
     return YAXArray(dimensions, data)
 end
