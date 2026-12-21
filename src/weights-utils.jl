@@ -1,12 +1,16 @@
 """
     weightedSum(data::YAXArray, weights::YAXArray)
 
-Compute the weighted sum for each (lon,lat) grid point in `data`, weighted by `weights`.
+Compute the weighted sum of `data` across its `:model` or `:member` dimension, weighted by
+`weights`, for every combination of the remaining dimensions.
+
+If `data` has no other dimension than `:model` or `:member`, a scalar is returned.
 
 # Arguments:
 
-  - `data::YAXArray`: must have dimension 'model' or 'member'
-  - `weights::YAXArray`: weights for models or individual members, must have a single dimension :model or :member
+  - `data::YAXArray`: must have dimension `:model` or `:member`.
+  - `weights::YAXArray`: weights for models or individual members, must have a single
+    dimension `:model` or `:member`.
 """
 function weightedSum(data::YAXArray, weights::YAXArray)
     model_dim = Data.modelDim(data)
@@ -24,7 +28,7 @@ end
 
 
 """
-    weightedSum(data::AbstractArray, weights::AbstractVector; dims::Int = ndims(data))
+    weightedSum(data::AbstractArray, weights::AbstractArray; dim::Int = ndims(data))
 
 Compute the weighted sum of `data` along dimension `dims`, where `length(weights) == size(data, dims)`.
 
@@ -32,7 +36,7 @@ The summed dimension is dropped.
 
 # Keywords
 
-  - `dims::Int=ndims(data)`: dimension along which weighted sum is computed, default: last dim
+  - `dim::Int=ndims(data)`: dimension along which weighted sum is computed, default: last dim
 """
 function weightedSum(data::AbstractArray, weights::AbstractArray; dim::Int = ndims(data))
     if size(data, dim) != length(weights)
@@ -52,24 +56,27 @@ end
 """
     weightedAvg(
         data::YAXArray;
-        weights::Union{YAXArray, Nothing} = nothing,
+        weights::Union{YAXArray,Nothing} = nothing,
         use_members_equal_weights::Bool = true
     )
 
-Compute the average values for each (lon,lat) grid point in `data`, weighted
-by `weights`.
+Compute the weighted average values of `data` across its `:model` or `:member` dimension,
+weighted by `weights`, for every combination of the remaining dimensions.
 
-If no weight vector is provided, unweighted average is computed.
+If `data` has no other dimension than `:model` or `:member`, a scalar is returned. If no
+weight vector is provided, unweighted average is computed.
 
 # Arguments:
 
-  - `data::YAXArray`: must have dimension 'model' or 'member'
-  - `weights::Union{YAXArray, Nothing} = nothing`: weights for models or individual members, must have a single dimension :model or :member
-  - `use_members_equal_weights::Bool`:  if `weights` is nothing, all models receive
-    equal weight. Then, if `use_members_equal_weights` is true, the number of members
-    per model is taken into account, e.g. ["m1#run1", "m1#run2", "m1#run3", "m2#run1"] yields
+  - `data::YAXArray`: must have dimension `:model` or `:member`
+  - `weights::Union{YAXArray,Nothing} = nothing`: weights for models or individual members,
+    must have a single dimension :model or :member
+  - `use_members_equal_weights::Bool`:  if `weights` is nothing, all models receive equal
+    weight. Then, if `use_members_equal_weights` is true, the number of members per model is
+    taken into account, e.g. ["m1#run1", "m1#run2", "m1#run3", "m2#run1"] yields
     [1/4, 1/4, 1/4, 1/4] if `use_members_equal_weights = false` and if
-    `use_members_equal_weights = true`, [1/2 * 1/3, 1/2 * 1/3, 1/2 * 1/3, 1/2] = [1/6, 1/6, 1/6, 1/2].
+    `use_members_equal_weights = true`,
+    [1/2 * 1/3, 1/2 * 1/3, 1/2 * 1/3, 1/2] = [1/6, 1/6, 1/6, 1/2].
 """
 function weightedAvg(
     data::YAXArray;
@@ -96,7 +103,7 @@ function weightedAvg(
 end
 
 """
-    weightedAvg(data::AbstractArray, weights::AbstractArray)
+    weightedAvg(data::AbstractArray, weights::AbstractVector)
 
 Compute weighted average across last dimension of `data` using `weights`.
 """
@@ -106,35 +113,44 @@ end
 
 
 """
-    weightedAvg(data::AbstractArray, weights::AbstractArray)
+    weightedAvg(data::AbstractArray, weights::AbstractVector, idx_dim::Int)
 
-Compute weighted average across dimension `idx_dim` of `data` using `weights`.
+Compute the weighted average of `data` along dimension `idx_dim` using `weights`.
+
+Note that `weights` are rescaled to sum to 1 and dimension `idx_dim` is dropped.
 """
 function weightedAvg(data::AbstractArray, weights::AbstractVector, idx_dim::Int)
-    s = size(data)
-    target_dims = s[1:(end-1)]
-    n_target_dims = length(target_dims)
-    shape_w = map(x -> x==idx_dim ? length(weights) : 1, 1:(n_target_dims+1))
-    weights = reshape(weights, shape_w...)
-    # make sure that weights sum up to one
-    weights = weights ./ sum(weights)
-    return weightedSum(data, weights; dim = idx_dim)
+    return weightedSum(data, weights ./ sum(weights); dim = idx_dim)
 end
 
 
+"""
+    weightedVar(data::YAXArray, w::AbstractVector; correct::Bool = false)
+
+Compute the weighted variance of `data` across its model (or member) dimension, for every
+combination of the remaining dimensions. `w` must be ordered like the model dimension of
+`data`; it is rescaled to sum to 1. The result is a plain `Array` without the model dimension.
+
+# Keywords
+
+  - `correct::Bool = false`: if true, the bias correction n/(n-1) uses the effective sample
+    size n = sum(w)^2 / sum(w.^2); otherwise n is the number of models.
+"""
 function weightedVar(data::YAXArray, w::AbstractVector; correct::Bool = false)
-    d = Data.modelDim(data)
-    idx_d = dimnum(data, d)
-    if correct
-        n = sum(w) .^ 2 ./ sum(w .^ 2)
-    else
-        n = size(data, idx_d)
+    idx_d = dimnum(data, Data.modelDim(data))
+    if size(data, idx_d) != length(w)
+        throw(
+            DimensionMismatch(
+                "size(data, $idx_d) = $(size(data, idx_d)) but length(w) = $(length(w))",
+            ),
+        )
     end
-    w = YAXArray((Dim{d}(lookup(data, d)),), w)
-    wavg = weightedAvg(data, w)
-    sq_dist = map(d -> d .^ 2, data .- wavg)
-    arr = dropdims(sum(Array(sq_dist .* w); dims = idx_d); dims = idx_d)
-    return (arr ./ sum(w)) .* (n/(n-1))
+    n = correct ? sum(w)^2 / sum(w .^ 2) : size(data, idx_d)
+    arr = Array(data)
+    w_r = reshape(w ./ sum(w), ntuple(i -> i == idx_d ? length(w) : 1, ndims(arr)))
+    wavg = sum(arr .* w_r; dims = idx_d) # keeps model dim (size 1) for broadcasting
+    var = dropdims(sum(w_r .* (arr .- wavg) .^ 2; dims = idx_d); dims = idx_d)
+    return var .* (n / (n - 1))
 end
 
 """

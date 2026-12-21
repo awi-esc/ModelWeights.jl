@@ -966,7 +966,8 @@ end
 
 Plot a grid of maps using `mwp.plotValsOnMap!`. Data is filled rowwise.
 
-By default a single colorbar is added across all rows to the right of the plot.
+By default a single colorbar is added across all rows to the right of the plot. A good figure
+size is (400 * ncols, 350 * nrows) with fontsize 16.
 
 # Arguments
 
@@ -1014,6 +1015,7 @@ function plotMapGrid!(
     xticks::Union{AbstractArray,Nothing} = nothing,
     yticks::Union{AbstractArray,Nothing} = nothing,
     main_title::String = "",
+    main_title_size = 18,
     east_west_labels::Bool = false,
     alpha::Number = 0.8,
     hidedecorations::Bool = false,
@@ -1127,7 +1129,7 @@ function plotMapGrid!(
     end
 
     if !isempty(main_title)
-        Label(fig[0, :], main_title, fontsize = fontsize, font = :bold)
+        Label(fig[0, :], main_title, fontsize = main_title_size, font = :bold)
     end
     # Add Colorbar(s):
     if add_sep_colorbars
